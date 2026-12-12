@@ -1,5 +1,5 @@
 # Задача 02: Фоновый воркер загрузки плейлиста
-Status: Todo
+Status: Done
 
 ## Цель
 Создать класс `FileDownloadWorker extends Worker` для загрузки файла в

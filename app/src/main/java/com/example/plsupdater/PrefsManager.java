@@ -3,7 +3,9 @@ package com.example.plsupdater;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-/** Centralized access to application preferences. */
+/**
+ * Centralized access to application preferences.
+ */
 public final class PrefsManager {
     private static final String PREFS_NAME = "pls_prefs";
 
@@ -96,7 +98,9 @@ public final class PrefsManager {
         preferences.edit().putString(KEY_LAST_ERROR, value).apply();
     }
 
-    /** Clears HTTP cache metadata without changing user configuration or download history. */
+    /**
+     * Clears HTTP cache metadata without changing user configuration or download history.
+     */
     public void clearCacheMetadata() {
         preferences.edit()
                 .putString(KEY_ETAG, "")
