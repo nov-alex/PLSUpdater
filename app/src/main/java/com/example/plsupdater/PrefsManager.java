@@ -109,4 +109,13 @@ public final class PrefsManager {
                 .putString(KEY_LAST_ERROR, "")
                 .apply();
     }
+
+    public void registerChangeListener(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    public void unregisterChangeListener(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        preferences.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
 }

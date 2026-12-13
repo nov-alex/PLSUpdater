@@ -7,6 +7,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 
 import androidx.annotation.NonNull;
@@ -46,17 +47,24 @@ public class FileDownloadWorker extends Worker {
     @NonNull
     @Override
     public Result doWork() {
+        Context context = getApplicationContext();
         boolean forceDownload = getInputData().getBoolean(KEY_FORCE_DOWNLOAD, false);
         HttpURLConnection connection = null;
 
+        // Если это фоновый запуск и приставка спит — не выполняем
+        if (!forceDownload && isDeviceSleeping(context)) {
+            // Возвращаем success(), чтобы PeriodicWorkRequest просто ждал следующий интервал по расписанию
+            return Result.success();
+        }
+
         try {
             if (!NetworkUtils.isNetworkAvailable(getApplicationContext())) {
-                throw new IOException("Нет подключения к сети");
+                return retry("Нет подключения к сети", forceDownload);
             }
 
             String playlistUrl = prefs.getPlaylistUrl();
             if (playlistUrl.trim().isEmpty()) {
-                return fail("URL плейлиста не задана");
+                return fail("URL плейлиста не задана", forceDownload);
             }
 
             DownloadTarget target = createTarget(prefs.getSaveRelativePath());
@@ -83,7 +91,7 @@ public class FileDownloadWorker extends Worker {
             }
 
             if (responseCode != HttpURLConnection.HTTP_OK) {
-                return fail("Ошибка HTTP: код " + responseCode);
+                return retry("Ошибка HTTP: код " + responseCode, forceDownload);
             }
 
             String responseEtag = emptyIfNull(connection.getHeaderField("ETag"));
@@ -112,7 +120,7 @@ public class FileDownloadWorker extends Worker {
             if (message == null || message.trim().isEmpty()) {
                 message = exception.getClass().getSimpleName();
             }
-            return fail("Ошибка загрузки: " + message);
+            return retry("Ошибка загрузки: " + message, forceDownload);
         } finally {
             if (connection != null) {
                 connection.disconnect();
@@ -147,15 +155,46 @@ public class FileDownloadWorker extends Worker {
         prefs.setLastError("");
     }
 
-    private Result fail(String error) {
+    private Result fail(String error, boolean isForceDownload) {
         prefs.setLastError(error);
-        prefs.setServiceEnabled(false);
-        WorkManager.getInstance(getApplicationContext()).cancelUniqueWork(UNIQUE_WORK_NAME);
+        // Останавливаем фоновый сервис только если упала сама периодическая задача
+        if (!isForceDownload) {
+            prefs.setServiceEnabled(false);
+            WorkManager.getInstance(getApplicationContext()).cancelUniqueWork(UNIQUE_WORK_NAME);
+        }
         return Result.failure();
+    }
+
+    private Result retry(String error, boolean isForceDownload) {
+        prefs.setLastError(error);
+        if (isForceDownload) {
+            return Result.failure();
+        }
+        // Result.retry() для быстрого повтора (через 30 сек и далее по нарастающей)
+        // Result.success(), если нужно ждать строго полный интервал пользователя
+        return Result.success();
     }
 
     private static String emptyIfNull(String value) {
         return value == null ? "" : value;
+    }
+
+    private boolean isDeviceSleeping(Context context) {
+        PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (powerManager == null) {
+            return false;
+        }
+
+        // 1. Проверка глубокого сна (Doze Mode, API 23+)
+        boolean isDoze = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            isDoze = powerManager.isDeviceIdleMode();
+        }
+
+        // 2. Проверка выключенного экрана / режима ожидания ТВ (API 20+)
+        boolean isScreenOff = !powerManager.isInteractive();
+
+        return isDoze || isScreenOff;
     }
 
     private record DownloadTarget(String relativePath, String displayName) {

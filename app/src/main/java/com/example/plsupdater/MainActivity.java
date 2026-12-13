@@ -1,9 +1,13 @@
 package com.example.plsupdater;
 
 import android.Manifest;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.widget.Button;
 import android.widget.EditText;
@@ -31,13 +35,14 @@ import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends AppCompatActivity {
     private static final int REQUEST_WRITE_STORAGE = 1001;
-    private static final int MIN_INTERVAL_MINUTES = 15;
+    private static final int MIN_INTERVAL_MINUTES = (int) TimeUnit.MILLISECONDS
+            .toMinutes(PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS);
     private static final int MAX_INTERVAL_MINUTES = 720;
     private static final int INTERVAL_STEP_MINUTES = 5;
     private static final int COLOR_ERROR = Color.rgb(255, 107, 107);
     private static final int COLOR_ACTIVE = Color.rgb(107, 203, 119);
 
-    private enum PendingAction { NONE, START, SYNC }
+    private enum PendingAction {NONE, START, SYNC}
 
     private PrefsManager prefsManager;
     private WorkManager workManager;
@@ -49,6 +54,18 @@ public class MainActivity extends AppCompatActivity {
     private Button btnStart;
     private Button btnStop;
     private PendingAction pendingAction = PendingAction.NONE;
+    private WorkInfo currentPeriodicInfo = null;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean isManualStatusShowing = false;
+    private final SharedPreferences.OnSharedPreferenceChangeListener prefsListener =
+            (sharedPreferences, key) -> runOnUiThread(() -> {
+                updateLastSync();
+                // Обновляем статус фоновой задачи, только если не показывается ручной статус
+                if (!isManualStatusShowing) {
+                    refreshPeriodicStatusUi();
+                }
+            });
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,6 +113,26 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        prefsManager.registerChangeListener(prefsListener);
+        updateLastSync();
+        refreshPeriodicStatusUi();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        prefsManager.unregisterChangeListener(prefsListener);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        mainHandler.removeCallbacks(resetStatusRunnable);
+    }
+
     private void changeInterval(int delta) {
         int current = clampInterval(prefsManager.getIntervalMinutes());
         int next = Math.max(MIN_INTERVAL_MINUTES,
@@ -120,7 +157,8 @@ public class MainActivity extends AppCompatActivity {
         if (!validateSettings()) {
             return;
         }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 != PackageManager.PERMISSION_GRANTED) {
             pendingAction = action;
             ActivityCompat.requestPermissions(this,
@@ -156,6 +194,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void performAction(PendingAction action) {
+        cancelManualStatusTimer();
         String url = etUrl.getText().toString().trim();
         String path = etPath.getText().toString().trim();
         if (!url.equals(prefsManager.getPlaylistUrl())
@@ -172,11 +211,18 @@ public class MainActivity extends AppCompatActivity {
             enqueuePeriodicWork(ExistingPeriodicWorkPolicy.UPDATE, true);
             showStatus("Задача запускается", COLOR_ACTIVE);
         } else if (action == PendingAction.SYNC) {
+            if (!NetworkUtils.isNetworkAvailable(this)) {
+                isManualStatusShowing = true;
+                prefsManager.setLastError("нет подключения к сети");
+                showError("Ошибка обновления: нет подключения к сети");
+                mainHandler.removeCallbacks(resetStatusRunnable);
+                mainHandler.postDelayed(resetStatusRunnable, 3000);
+                return;
+            }
             OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(FileDownloadWorker.class)
                     .setInputData(new Data.Builder()
                             .putBoolean(FileDownloadWorker.KEY_FORCE_DOWNLOAD, true)
                             .build())
-                    .setConstraints(networkConstraints())
                     .build();
             observeOneTimeWork(request.getId());
             workManager.enqueue(request);
@@ -198,12 +244,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private Constraints networkConstraints() {
-        return new Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.CONNECTED)
-                .build();
+        Constraints.Builder builder = new Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED);
+        return builder.build();
     }
 
     private void stopWork() {
+        cancelManualStatusTimer();
         prefsManager.setServiceEnabled(false);
         prefsManager.setLastError("");
         workManager.cancelUniqueWork(FileDownloadWorker.UNIQUE_WORK_NAME);
@@ -216,39 +263,23 @@ public class MainActivity extends AppCompatActivity {
         LiveData<List<WorkInfo>> liveData =
                 workManager.getWorkInfosForUniqueWorkLiveData(FileDownloadWorker.UNIQUE_WORK_NAME);
         liveData.observe(this, workInfos -> {
+            if (workInfos != null && !workInfos.isEmpty()) {
+                WorkInfo latest = workInfos.get(0);
+                for (WorkInfo info : workInfos) {
+                    if (info.getState() == WorkInfo.State.RUNNING
+                            || info.getState() == WorkInfo.State.ENQUEUED
+                            || info.getState() == WorkInfo.State.BLOCKED) {
+                        latest = info;
+                        break;
+                    }
+                }
+                currentPeriodicInfo = latest;
+            } else {
+                currentPeriodicInfo = null;
+            }
             updateLastSync();
-            if (workInfos == null || workInfos.isEmpty()) {
-                if (!prefsManager.isServiceEnabled()) {
-                    setInactiveButtons();
-                    showInactiveStatus();
-                }
-                return;
-            }
-            WorkInfo latest = workInfos.get(0);
-            for (WorkInfo info : workInfos) {
-                if (info.getState() == WorkInfo.State.RUNNING
-                        || info.getState() == WorkInfo.State.ENQUEUED
-                        || info.getState() == WorkInfo.State.BLOCKED) {
-                    latest = info;
-                    break;
-                }
-            }
-            WorkInfo.State state = latest.getState();
-            if (prefsManager.isServiceEnabled()
-                    && (state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.RUNNING
-                    || state == WorkInfo.State.BLOCKED)) {
-                setActiveButtons();
-                showStatus("Задача активна (" + state.name() + ")", COLOR_ACTIVE);
-            } else if (state == WorkInfo.State.CANCELLED || state == WorkInfo.State.FAILED
-                    || !prefsManager.isServiceEnabled()) {
-                setInactiveButtons();
-                String error = prefsManager.getLastError();
-                if (!TextUtils.isEmpty(error)) {
-                    showError("Задача отменена: " + error);
-                } else if (!prefsManager.isServiceEnabled()) {
-                    showInactiveStatus();
-                }
-            }
+            if (!isManualStatusShowing)
+                refreshPeriodicStatusUi();
         });
     }
 
@@ -256,21 +287,45 @@ public class MainActivity extends AppCompatActivity {
         workManager.getWorkInfoByIdLiveData(id).observe(this, info -> {
             updateLastSync();
             if (info == null) return;
-            if (info.getState() == WorkInfo.State.FAILED) {
+
+            WorkInfo.State state = info.getState();
+            if (state == WorkInfo.State.FAILED) {
+                isManualStatusShowing = true;
                 String error = prefsManager.getLastError();
                 if (!TextUtils.isEmpty(error)) {
                     showError("Задача отменена: " + error);
                 } else {
                     showError("Задача отменена: ошибка загрузки");
                 }
-            } else if (info.getState() == WorkInfo.State.SUCCEEDED) {
+            } else if (state == WorkInfo.State.SUCCEEDED) {
+                isManualStatusShowing = true;
                 showStatus("Обновление завершено", COLOR_ACTIVE);
-            } else if (info.getState() == WorkInfo.State.RUNNING
-                    || info.getState() == WorkInfo.State.ENQUEUED) {
+            } else if (state == WorkInfo.State.RUNNING
+                    || state == WorkInfo.State.ENQUEUED) {
+                cancelManualStatusTimer();
+                isManualStatusShowing = true;
                 showStatus("Выполняется обновление", COLOR_ACTIVE);
+            }
+
+            // Запускаем 3-секундный таймер ТОЛЬКО когда задача окончательно завершилась
+            if (state.isFinished()) {
+                mainHandler.removeCallbacks(resetStatusRunnable);
+                mainHandler.postDelayed(resetStatusRunnable, 3000);
             }
         });
     }
+
+    private void cancelManualStatusTimer() {
+        isManualStatusShowing = false;
+        mainHandler.removeCallbacks(resetStatusRunnable);
+    }
+
+    private final Runnable resetStatusRunnable = () -> {
+        isManualStatusShowing = false;
+        if (!isFinishing() && !isDestroyed()) {
+            refreshPeriodicStatusUi();
+        }
+    };
 
     private void updateLastSync() {
         String lastDownload = prefsManager.getLastDownloadTime();
@@ -325,4 +380,32 @@ public class MainActivity extends AppCompatActivity {
             showError("Задача отменена: нет разрешения на запись");
         }
     }
+
+    private void refreshPeriodicStatusUi() {
+
+        if (currentPeriodicInfo == null || !prefsManager.isServiceEnabled()) {
+            setInactiveButtons();
+            showInactiveStatus();
+            return;
+        }
+
+        setActiveButtons();
+        String error = prefsManager.getLastError();
+        if (currentPeriodicInfo.getState() == WorkInfo.State.RUNNING) {
+            showStatus("Выполняется обновление...", COLOR_ACTIVE);
+        } else {
+            long nextRunMillis = currentPeriodicInfo.getNextScheduleTimeMillis();
+            String status = "Задача активна";
+            if (currentPeriodicInfo.getState() == WorkInfo.State.ENQUEUED && nextRunMillis > 0 && nextRunMillis != Long.MAX_VALUE) {
+                String nextTime = new java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                        .format(new java.util.Date(nextRunMillis));
+                status += " (повтор " + nextTime + ")";
+            }
+            if (!TextUtils.isEmpty(error)) {
+                status += System.lineSeparator() + error;
+            }
+            showStatus(status, COLOR_ACTIVE);
+        }
+    }
+
 }
