@@ -50,6 +50,10 @@ public class FileDownloadWorker extends Worker {
         HttpURLConnection connection = null;
 
         try {
+            if (!NetworkUtils.isNetworkAvailable(getApplicationContext())) {
+                throw new IOException("Нет подключения к сети");
+            }
+
             String playlistUrl = prefs.getPlaylistUrl();
             if (playlistUrl.trim().isEmpty()) {
                 return fail("URL плейлиста не задана");
