@@ -1,5 +1,5 @@
 # Задача 04: Логика MainActivity и управление задачами
-Status: Todo
+Status: Done
 
 ## Цель
 Связать разметку `activity_main.xml`, хранилище `PrefsManager` и воркер
