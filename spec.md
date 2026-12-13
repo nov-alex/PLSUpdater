@@ -12,6 +12,10 @@
 - **Сетевой трафик (HTTP/HTTPS):** для работы `http://` ссылок (плейлисты,
   локальные серверы) на API 28+ использовать настройку безопасности сети
   через `res/xml/network_security_config.xml`.
+- **Проверка сети:** Наличие сети проверять через
+  `ConnectivityManager` и `NetworkCapabilities` (с поддержкой Ethernet,
+  Wi-Fi и `NET_CAPABILITY_INTERNET`, без `NET_CAPABILITY_VALIDATED` и без
+  устаревшего `NetworkInfo`).
 - **UI-фреймворк:** Классический Android View (XML) + библиотека
   `androidx.appcompat:appcompat`.
 - **Строгое ограничение:** Библиотеку **Material Components
