@@ -1,15 +1,165 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="24dp">
+    android:background="#121212"
+    android:fillViewport="true">
 
-    <TextView
-        android:layout_width="wrap_content"
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:text="@string/app_name"
-        android:textSize="24sp"
-        android:textStyle="bold" />
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingStart="48dp"
+        android:paddingTop="27dp"
+        android:paddingEnd="48dp"
+        android:paddingBottom="27dp">
 
-</FrameLayout>
+        <TextView
+            android:id="@+id/tvTitle"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:text="PLSUpdater"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etUrl"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_edit_text"
+            android:focusable="true"
+            android:hint="URL плейлиста (http:// или https://)"
+            android:textColorHint="#888888"
+            android:inputType="textUri"
+            android:singleLine="true"
+            android:textColor="#FFFFFF" />
+
+        <EditText
+            android:id="@+id/etPath"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_edit_text"
+            android:focusable="true"
+            android:hint="Путь в папке Download (например: playlist.m3u)"
+            android:textColorHint="#888888"
+            android:inputType="text"
+            android:singleLine="true"
+            android:textColor="#FFFFFF" />
+
+        <LinearLayout
+            android:id="@+id/layoutInterval"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Интервал обновления:"
+                android:textColor="#E0E0E0"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/btnIntervalDown"
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_button"
+                android:focusable="true"
+                android:nextFocusDown="@id/btnSyncNow"
+                android:nextFocusLeft="@id/btnIntervalDown"
+                android:nextFocusRight="@id/btnIntervalUp"
+                android:text="▼" />
+
+            <TextView
+                android:id="@+id/tvIntervalValue"
+                android:layout_width="130dp"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="0ч 15мин"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnIntervalUp"
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_button"
+                android:focusable="true"
+                android:nextFocusDown="@id/btnSyncNow"
+                android:nextFocusLeft="@id/btnIntervalDown"
+                android:nextFocusRight="@id/btnIntervalUp"
+                android:text="▲" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center"
+            android:text="Статус: не запущено"
+            android:textColor="#E0E0E0"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/tvLastSync"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="20dp"
+            android:gravity="center"
+            android:text="Последнее обновление: никогда"
+            android:textColor="#B0B0B0"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnSyncNow"
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_button"
+            android:focusable="true"
+            android:nextFocusUp="@id/btnIntervalUp"
+            android:nextFocusDown="@id/btnStart"
+            android:text="Обновить сейчас" />
+
+        <LinearLayout
+            android:layout_width="500dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnStart"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_button"
+                android:focusable="true"
+                android:nextFocusUp="@id/btnSyncNow"
+                android:nextFocusRight="@id/btnStop"
+                android:text="Старт" />
+
+            <Button
+                android:id="@+id/btnStop"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_button"
+                android:focusable="true"
+                android:nextFocusUp="@id/btnSyncNow"
+                android:nextFocusLeft="@id/btnStart"
+                android:text="Стоп" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

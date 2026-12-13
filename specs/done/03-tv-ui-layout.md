@@ -1,9 +1,13 @@
 # Задача 03: Вёрстка экрана для Android TV (D-Pad)
-Status: Todo
+Status: Done
 
 ## Цель
 Подготовить XML-разметку `activity_main.xml` и селекторы фокуса для
 удобного управления с пульта телевизора.
+
+## Стек компонентов
+- Используем классический Android View (XML) / Material Components (указать нужное).
+- Не смешивать атрибуты стандартного SDK (`android:`) и библиотеки Material (`app:`).
 
 ## Требования
 1. **Селекторы фокуса (`res/drawable/`):**
@@ -22,12 +26,12 @@ Status: Todo
         2. `EditText` (`id="@+id/etUrl"`):
            `hint="URL плейлиста (http:// или https://)"`,
            `inputType="textUri"`, `singleLine="true"`, ширина `500dp`,
-           цвет текста `#FFFFFF`, `hintTextColor="#888888"`,
+           цвет текста `#FFFFFF`, `textColorHint="#888888"`,
            `focusable="true"`, отступ снизу `12dp`.
         3. `EditText` (`id="@+id/etPath"`):
            `hint="Путь в папке Download (например: playlist.m3u)"`,
            `inputType="text"`, `singleLine="true"`, ширина `500dp`,
-           цвет текста `#FFFFFF`, `hintTextColor="#888888"`,
+           цвет текста `#FFFFFF`, `textColorHint="#888888"`,
            `focusable="true"`, отступ снизу `12dp`.
         4. Строка выбора интервала (`LinearLayout`,
            `id="@+id/layoutInterval"`, `orientation="horizontal"`, ширина

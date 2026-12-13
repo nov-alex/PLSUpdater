@@ -28,7 +28,8 @@
       `compileSdk`). Не тяни Leanback, Retrofit, OkHttp, RxJava и Guava.
     - **Сеть и диск:** применяй `java.net.HttpURLConnection` и `java.io`
       с обязательным закрытием потоков (`try-with-resources`).
-    - **Экономия лимита:** НЕ запускай `./gradlew`,`./gradlew assembleDebug` и тп самостоятельно —
+    - **Экономия лимита:** НЕ запускай компиляцию `./gradlew`,`./gradlew assembleDebug`,
+      `./gradlew processDebugResources` и тп самостоятельно —
       компиляцию проверит пользователь в Android Studio.
 
 ### 4. Закрытие задачи
