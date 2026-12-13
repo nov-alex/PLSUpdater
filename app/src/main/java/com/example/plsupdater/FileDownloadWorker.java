@@ -5,10 +5,12 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.RequiresApi;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
@@ -49,7 +51,7 @@ public class FileDownloadWorker extends Worker {
 
         try {
             String playlistUrl = prefs.getPlaylistUrl();
-            if (playlistUrl == null || playlistUrl.trim().isEmpty()) {
+            if (playlistUrl.trim().isEmpty()) {
                 return fail("URL плейлиста не задана");
             }
 
@@ -161,6 +163,17 @@ public class FileDownloadWorker extends Worker {
             }
             String[] parts = value.split("/");
             StringBuilder subdirectory = new StringBuilder();
+            String fileName = getFileName(parts, subdirectory);
+            String relative = Environment.DIRECTORY_DOWNLOADS + "/";
+            //noinspection SizeReplaceableByIsEmpty    API 24–34
+            if (subdirectory.length() > 0) {
+                relative += subdirectory + "/";
+            }
+            return new DownloadTarget(relative, fileName);
+        }
+
+        @NonNull
+        private static String getFileName(String[] parts, StringBuilder subdirectory) throws IOException {
             String fileName = "";
             for (int i = 0; i < parts.length; i++) {
                 String part = parts[i].trim();
@@ -173,6 +186,7 @@ public class FileDownloadWorker extends Worker {
                 if (i == parts.length - 1) {
                     fileName = part;
                 } else {
+                    //noinspection SizeReplaceableByIsEmpty  API 24–34
                     if (subdirectory.length() > 0) subdirectory.append('/');
                     subdirectory.append(part);
                 }
@@ -180,14 +194,18 @@ public class FileDownloadWorker extends Worker {
             if (fileName.isEmpty()) {
                 throw new IOException("Не задано имя файла для сохранения");
             }
-            String relative = Environment.DIRECTORY_DOWNLOADS + "/";
-            if (subdirectory.length() > 0) {
-                relative += subdirectory + "/";
-            }
-            return new DownloadTarget(relative, fileName);
+            return fileName;
         }
 
         boolean exists(Context context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return existsWithMediaStore(context);
+            }
+            return existsLegacy();
+        }
+
+        @RequiresApi(Build.VERSION_CODES.Q)
+        private boolean existsWithMediaStore(Context context) {
             ContentResolver resolver = context.getContentResolver();
             String[] projection = {MediaStore.MediaColumns._ID};
             String selection = MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
@@ -204,10 +222,20 @@ public class FileDownloadWorker extends Worker {
             }
         }
 
-        void write(Context context, InputStream input) throws IOException {
-            writeWithMediaStore(context, input);
+        private boolean existsLegacy() {
+            File target = new File(legacyDirectory(), displayName);
+            return target.exists() && target.isFile();
         }
 
+        void write(Context context, InputStream input) throws IOException {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                writeWithMediaStore(context, input);
+            } else {
+                writeLegacy(input);
+            }
+        }
+
+        @RequiresApi(Build.VERSION_CODES.Q)
         private void writeWithMediaStore(Context context, InputStream input) throws IOException {
             ContentResolver resolver = context.getContentResolver();
             Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
@@ -251,7 +279,6 @@ public class FileDownloadWorker extends Worker {
             try (OutputStream output = new BufferedOutputStream(new FileOutputStream(destination, false))) {
                 copy(input, output);
             } catch (IOException exception) {
-                // Remove a partially written file rather than leaving a corrupt playlist behind.
                 //noinspection ResultOfMethodCallIgnored
                 destination.delete();
                 throw exception;
@@ -261,12 +288,11 @@ public class FileDownloadWorker extends Worker {
         private File legacyDirectory() {
             File downloads = Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS);
-            if (relativePath.equals(Environment.DIRECTORY_DOWNLOADS + "/")) {
+            String base = Environment.DIRECTORY_DOWNLOADS + "/";
+            if (relativePath.length() <= base.length()) {
                 return downloads;
             }
-            String subdirectory = relativePath.substring(
-                    (Environment.DIRECTORY_DOWNLOADS + "/").length(),
-                    relativePath.length() - 1);
+            String subdirectory = relativePath.substring(base.length(), relativePath.length() - 1);
             return new File(downloads, subdirectory);
         }
 
@@ -279,6 +305,7 @@ public class FileDownloadWorker extends Worker {
             output.flush();
         }
     }
+
 
     private DownloadTarget createTarget(String configuredPath) throws IOException {
         return DownloadTarget.fromPreference(configuredPath);
