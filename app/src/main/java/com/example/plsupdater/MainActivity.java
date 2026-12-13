@@ -27,6 +27,7 @@ import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkInfo;
 import androidx.work.WorkManager;
 
+import java.io.File;
 import java.net.URI;
 import java.util.List;
 import java.util.Locale;
@@ -111,6 +112,8 @@ public class MainActivity extends AppCompatActivity {
         } else {
             findViewById(R.id.btnSyncNow).requestFocus();
         }
+
+        findViewById(R.id.btnBrowseFolder).setOnClickListener(v -> showFolderPickerDialog());
     }
 
     @Override
@@ -407,5 +410,77 @@ public class MainActivity extends AppCompatActivity {
             showStatus(status, COLOR_ACTIVE);
         }
     }
+
+    private void showFolderPickerDialog() {
+        // 1. Извлекаем текущее имя файла из поля etPath (по умолчанию playlist.m3u)
+        String currentText = etPath.getText().toString().trim().replace('\\', '/');
+        String fileName = "playlist.m3u";
+        if (!currentText.isEmpty()) {
+            int lastSlash = currentText.lastIndexOf('/');
+            String candidate = (lastSlash >= 0) ? currentText.substring(lastSlash + 1) : currentText;
+            if (!candidate.trim().isEmpty()) {
+                fileName = candidate.trim();
+            }
+        }
+        final String targetFileName = fileName;
+
+        // 2. Собираем список доступных подпапок внутри Download
+        java.util.List<String> folders = new java.util.ArrayList<>();
+        folders.add("Корень Download (/Download)");
+
+        File downloadsDir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS);
+        if (downloadsDir != null && downloadsDir.exists() && downloadsDir.isDirectory()) {
+            File[] files = downloadsDir.listFiles();
+            if (files != null) {
+                for (File file : files) {
+                    if (file.isDirectory() && !file.getName().startsWith(".")) {
+                        folders.add(file.getName());
+                    }
+                }
+            }
+        }
+        // Добавляем популярные варианты, если их ещё нет
+        if (!folders.contains("Playlist")) folders.add("Playlist");
+        if (!folders.contains("IPTV")) folders.add("IPTV");
+
+        String[] items = folders.toArray(new String[0]);
+
+        // 3. Показываем D-pad дружелюбный диалог выбора
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Выберите папку внутри Download")
+                .setItems(items, (dialog, which) -> {
+                    if (which == 0) {
+                        etPath.setText(targetFileName);
+                    } else {
+                        etPath.setText(items[which] + "/" + targetFileName);
+                    }
+                })
+                .setNeutralButton("Новая папка...", (dialog, which) ->
+                        showCreateFolderDialog(targetFileName))
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
+    private void showCreateFolderDialog(String targetFileName) {
+        final EditText input = new EditText(this);
+        input.setHint("Например: TV");
+        input.setHintTextColor(Color.rgb(136, 136, 136));
+        input.setSingleLine(true);
+
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Имя новой папки")
+                .setView(input)
+                .setPositiveButton("OK", (dialog, which) -> {
+                    String folderName = input.getText().toString().trim()
+                            .replace("/", "").replace("\\", "").replace("..", "");
+                    if (!folderName.isEmpty()) {
+                        etPath.setText(folderName + "/" + targetFileName);
+                    }
+                })
+                .setNegativeButton("Отмена", null)
+                .show();
+    }
+
 
 }
